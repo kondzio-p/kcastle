@@ -1,0 +1,63 @@
+name: kcastle
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kcastle
+      POSTGRES_DB: kcastle
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ustaw POSTGRES_PASSWORD w .env}
+    volumes:
+      - baza:/var/lib/postgresql/data
+    security_opt: ["no-new-privileges:true"]
+    networks: [wewnetrzna]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kcastle -d kcastle"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    image: kcastle
+    container_name: kcastle
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://kcastle:${POSTGRES_PASSWORD}@db:5432/kcastle
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      GEOIP_PATH: ${GEOIP_PATH:-}
+    # Panel tylko na localhost serwera; do sieci Tailscale wystawia go `tailscale serve` (deploy/tailscale.sh).
+    ports:
+      - "127.0.0.1:8300:3000"
+    volumes:
+      - geo:/dane/geo
+    # Kontener bez uprawnień: system plików tylko do odczytu, bez dodatkowych capabilities.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 768m
+    depends_on:
+      db:
+        condition: service_healthy
+    # "kcastle": wspólna sieć z aplikacjami na tym serwerze (np. KCASTLE_URL=http://kcastle:3000).
+    networks: [wewnetrzna, kcastle]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/zdrowie || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  baza:
+  geo:
+
+networks:
+  wewnetrzna:
+  kcastle:
+    name: kcastle

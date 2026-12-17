@@ -1,0 +1,9 @@
+node_modules
+.next
+dane
+.env
+.env.local
+.git
+packages/better-auth/dist
+dist
+*.tgz
