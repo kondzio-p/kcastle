@@ -34,6 +34,14 @@ and include steps to reproduce. You will get a reply within a few days.
 - Fails open with an 800 ms timeout, so an outage of KCastle never locks users out.
 - The API key stays on the server; the browser only ever sees challenges.
 
+**Server agent**
+- Reads logs read-only; the only write access is the fail2ban control socket (for ban/unban) and,
+  when `MANAGE_FIREWALL=true`, one iptables `LOG` rule.
+- Runs with a read-only filesystem, all capabilities dropped except `DAC_READ_SEARCH` (reading
+  root-owned logs) and `NET_ADMIN`/`NET_RAW` (the optional LOG rule), and `no-new-privileges`.
+- Accepts only ban/unban commands for a valid IP and a jail fail2ban reports; it never runs shell
+  commands from KCastle. Agent keys (`ks_…`) are stored as SHA-256 hashes and can be rotated.
+
 **Deployment**
 - The container runs as a non-root user with a read-only filesystem, all Linux capabilities
   dropped, `no-new-privileges`, and memory and process limits.

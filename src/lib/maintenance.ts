@@ -3,7 +3,7 @@ import { rulesFor } from './config'
 import { q } from './db'
 import { listProjects } from './projects'
 
-/** Usuwa zdarzenia starsze niż retencja projektu, zużyte rozwiązania ALTCHA i wygasłe sesje panelu. */
+/** Usuwa zdarzenia starsze niż retencja projektu (i serwerów), zużyte rozwiązania ALTCHA i wygasłe sesje panelu. */
 export async function cleanup() {
   for (const project of await listProjects()) {
     const days = rulesFor(project.config).retentionDays
@@ -14,4 +14,7 @@ export async function cleanup() {
   await q('delete from admin_session where expires_at < now()')
   await q(`delete from admin_login_attempt where created_at < now() - interval '30 days'`)
   await q(`delete from block where lifted_at is not null and lifted_at < now() - interval '90 days'`)
+  const serverDays = Math.max(1, Number(process.env.SERVER_RETENTION_DAYS ?? 30) || 30)
+  await q(`delete from server_event where created_at < now() - make_interval(days => $1)`, [serverDays])
+  await q(`delete from server_command where created_at < now() - interval '90 days'`)
 }

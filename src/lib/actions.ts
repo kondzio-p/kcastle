@@ -9,6 +9,7 @@ import { DEFAULT_RULES, rulesFor } from './config'
 import { one, q } from './db'
 import { PRIVACY_COOKIE } from './privacy'
 import { createProject, projectBySlug, rotateKey } from './projects'
+import { createServer, rotateServerKey, serverBySlug } from './servers'
 import { newTotpSecret, verifyTotp } from './totp'
 
 const str = (form: FormData, key: string, max = 500) => String(form.get(key) ?? '').slice(0, max)
@@ -163,4 +164,52 @@ export async function disableTotpAction(_: unknown, form: FormData) {
   await audit(admin.email, 'wyłączenie 2FA')
   revalidatePath('/konto')
   return { ok: 'Logowanie dwuetapowe wyłączone.' }
+}
+
+// ---------------------------------------------------------------- serwery
+
+export async function createServerAction(_: unknown, form: FormData) {
+  const admin = await requireAdmin()
+  const slug = str(form, 'slug', 40).trim().toLowerCase()
+  const name = str(form, 'name', 80).trim()
+  if (!/^[a-z0-9-]{2,32}$/.test(slug) || !name) return { error: 'Identyfikator: 2–32 znaki a–z, 0–9, myślnik. Nazwa wymagana.' }
+  if (await serverBySlug(slug)) return { error: 'Taki serwer już istnieje.' }
+  const key = await createServer(slug, name)
+  await audit(admin.email, 'nowy serwer', slug)
+  revalidatePath('/', 'layout')
+  return { key, slug }
+}
+
+export async function rotateServerKeyAction(_: unknown, form: FormData) {
+  const admin = await requireAdmin()
+  const slug = str(form, 'slug', 40)
+  if (!(await serverBySlug(slug))) return { error: 'Nie ma takiego serwera.' }
+  const key = await rotateServerKey(slug)
+  await audit(admin.email, 'nowy klucz agenta', slug)
+  return { key }
+}
+
+/** Ban albo unban przez fail2ban na serwerze: polecenie czeka w bazie, aż agent je odbierze. */
+export async function serverBanAction(_: unknown, form: FormData) {
+  const admin = await requireAdmin()
+  const slug = str(form, 'slug', 40)
+  const server = await serverBySlug(slug)
+  const action = str(form, 'action', 10)
+  const ip = str(form, 'ip', 64).trim()
+  const jail = str(form, 'jail', 60) || 'kcastle'
+  if (!server || !['ban', 'unban'].includes(action)) return { error: 'Nieznane polecenie.' }
+  if (!isIP(ip)) return { error: 'Podaj poprawny adres IP.' }
+  const jails = server.info?.jails ?? []
+  if (!jails.includes(jail)) return { error: `Agent nie zgłasza jaila „${jail}”. Zainstaluj go: sh agent/fail2ban/install.sh` }
+  await q('insert into server_command (server_id, action, jail, ip, reason, created_by) values ($1, $2, $3, $4, $5, $6)', [
+    server.id,
+    action,
+    jail,
+    ip,
+    str(form, 'reason', 200) || null,
+    admin.email,
+  ])
+  await audit(admin.email, action === 'ban' ? 'ban na serwerze' : 'unban na serwerze', `${slug} ${jail} ${ip}`)
+  revalidatePath(`/s/${slug}`, 'layout')
+  return { ok: true }
 }

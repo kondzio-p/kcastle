@@ -1,0 +1,33 @@
+# Agent serwera: uruchamiany na każdym serwerze, który ma być widoczny w panelu KCastle.
+#   cp agent/.env.example agent/.env   # wpisz KCASTLE_AGENT_KEY
+#   docker compose -f agent/compose.yml up -d --build
+name: kcastle-agent
+
+services:
+  agent:
+    build: .
+    image: kcastle-agent
+    container_name: kcastle-agent
+    restart: unless-stopped
+    env_file: .env
+    # Sieć hosta: reguła LOG w iptables hosta i KCastle pod 127.0.0.1:8300.
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    # NET_ADMIN/NET_RAW tylko dla MANAGE_FIREWALL=true (bez UFW); DAC_READ_SEARCH do czytania logów roota.
+    cap_add: [NET_ADMIN, NET_RAW, DAC_READ_SEARCH]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 256m
+    tmpfs: [/tmp, /run]
+    volumes:
+      - stan:/state
+      - /var/log:/host/log:ro
+      - /etc/machine-id:/etc/machine-id:ro
+      # Gniazdo fail2ban: lista banów i ban/unban z panelu. Bez tego agent tylko czyta.
+      - /run/fail2ban:/run/fail2ban
+      # Logi reverse proxy (tu: Nginx Proxy Manager). Zmień ścieżkę albo usuń, jeśli nie używasz.
+      - ${NPM_LOGS:-/home/ubuntu/nginx-proxy-manager/data/logs}:/npm-logs:ro
+
+volumes:
+  stan:

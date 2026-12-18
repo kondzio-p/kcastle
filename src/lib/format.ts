@@ -56,3 +56,22 @@ export const RULE_LABELS: Record<string, string> = {
   EMAIL_NOT_VERIFIED: 'Niepotwierdzony e-mail',
   USER_NOT_FOUND: 'Brak konta',
 }
+
+export const SERVER_EVENT_STYLE: Record<string, { label: string; dot: string; text: string }> = {
+  'ssh:failed': { label: 'SSH: złe hasło/klucz', dot: 'bg-red-500', text: 'text-red-400' },
+  'ssh:invalid_user': { label: 'SSH: nieznany login', dot: 'bg-red-500', text: 'text-red-400' },
+  'ssh:preauth': { label: 'SSH: rozłączony', dot: 'bg-red-400/60', text: 'text-red-300/80' },
+  'ssh:accepted': { label: 'SSH: zalogowano', dot: 'bg-emerald-400', text: 'text-emerald-300' },
+  'port:probe': { label: 'Zamknięty port', dot: 'bg-violet-400', text: 'text-violet-300' },
+  'http:scan': { label: 'Skan strony', dot: 'bg-amber-400', text: 'text-amber-300' },
+  'http:client_error': { label: 'HTTP 4xx', dot: 'bg-zinc-500', text: 'text-zinc-400' },
+  'http:server_error': { label: 'HTTP 5xx', dot: 'bg-orange-500', text: 'text-orange-400' },
+  'http:ok': { label: 'HTTP', dot: 'bg-emerald-500/60', text: 'text-zinc-300' },
+  'fail2ban:ban': { label: 'Ban fail2ban', dot: 'bg-red-600', text: 'text-red-400' },
+  'fail2ban:unban': { label: 'Unban fail2ban', dot: 'bg-zinc-500', text: 'text-zinc-400' },
+}
+
+export const PORT_NAMES: Record<string, string> = {
+  '22': 'SSH', '23': 'Telnet', '25': 'SMTP', '445': 'SMB', '1433': 'MS SQL', '3306': 'MySQL', '3389': 'RDP',
+  '5432': 'PostgreSQL', '5900': 'VNC', '6379': 'Redis', '9200': 'Elasticsearch', '11211': 'Memcached', '27017': 'MongoDB',
+}

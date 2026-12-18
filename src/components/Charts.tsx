@@ -10,7 +10,7 @@ function Tip({ active, payload, label }: { active?: boolean; payload?: { name: s
   if (!active || !payload?.length) return null
   return (
     <div className="rounded-md border border-zinc-800 bg-zinc-950/95 px-3 py-2 text-xs shadow-xl">
-      <div className="mb-1 text-zinc-400">{label && shortDay(label)}</div>
+      <div className="mb-1 text-zinc-400">{label && (label.includes('T') ? new Date(label).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : shortDay(label))}</div>
       {payload.map((p) => (
         <div key={p.name} className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full" style={{ background: p.color }} />
@@ -59,6 +59,48 @@ export function SignInsChart({ data }: { data: DayPoint[] }) {
         <Bar dataKey="failed" name="Nieudane" stackId="a" fill="#fbbf24" radius={[3, 3, 0, 0]} />
         <Bar dataKey="newUsers" name="Rejestracje" fill="#38bdf8" radius={[3, 3, 0, 0]} />
       </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+const shortTick = (d: string) => (d.endsWith('T00:00') ? shortDay(d.slice(0, 10)) : d.slice(11, 16))
+
+export interface AttackPoint {
+  day: string
+  ssh: number
+  ports: number
+  scans: number
+  ok: number
+  errors: number
+}
+
+export function AttacksChart({ data, hourly }: { data: AttackPoint[]; hourly?: boolean }) {
+  return (
+    <ResponsiveContainer width="100%" height={220}>
+      <BarChart data={data} margin={{ top: 10, right: 8, left: -14, bottom: 0 }}>
+        <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
+        <XAxis dataKey="day" tickFormatter={hourly ? shortTick : shortDay} {...axis} minTickGap={24} />
+        <YAxis {...axis} allowDecimals={false} />
+        <Tooltip content={<Tip />} cursor={{ fill: '#18181b' }} />
+        <Bar isAnimationActive={false} dataKey="ports" name="Porty" stackId="a" fill="#a78bfa" />
+        <Bar isAnimationActive={false} dataKey="ssh" name="SSH" stackId="a" fill="#f87171" />
+        <Bar isAnimationActive={false} dataKey="scans" name="Skany stron" stackId="a" fill="#fbbf24" radius={[3, 3, 0, 0]} />
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+export function TrafficChart({ data, hourly }: { data: AttackPoint[]; hourly?: boolean }) {
+  return (
+    <ResponsiveContainer width="100%" height={220}>
+      <AreaChart data={data} margin={{ top: 10, right: 8, left: -14, bottom: 0 }}>
+        <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
+        <XAxis dataKey="day" tickFormatter={hourly ? shortTick : shortDay} {...axis} minTickGap={24} />
+        <YAxis {...axis} allowDecimals={false} />
+        <Tooltip content={<Tip />} cursor={{ stroke: '#3f3f46' }} />
+        <Area isAnimationActive={false} type="monotone" dataKey="ok" name="Poprawne" stroke="#34d399" strokeWidth={1.5} fill="#34d399" fillOpacity={0.12} />
+        <Area isAnimationActive={false} type="monotone" dataKey="errors" name="Błędy 4xx/5xx" stroke="#fbbf24" strokeWidth={1.5} fill="#fbbf24" fillOpacity={0.1} />
+      </AreaChart>
     </ResponsiveContainer>
   )
 }

@@ -109,6 +109,7 @@
     <nav>
       <a href="#features">Features</a>
       <a href="#how">How it works</a>
+      <a href="#server">Server</a>
       <a href="#security">Security</a>
       <a class="btn" href="https://github.com/kondzio-p/kcastle">GitHub</a>
     </nav>
@@ -117,7 +118,7 @@
 
 <main>
   <div class="wrap hero">
-    <span class="eyebrow"><i></i>Self-hosted · open source · for Better Auth</span>
+    <span class="eyebrow"><i></i>Self-hosted · open source · Better Auth + any Linux server</span>
     <h1>Know who signs in.<br><em>Stop who shouldn't.</em></h1>
     <p class="lead">KCastle is a sign-in dashboard and bot shield you run on your own server. One panel for all your apps, an invisible proof-of-work challenge instead of CAPTCHAs, and not a single IP address sent to a third party.</p>
     <div class="cta">
@@ -162,6 +163,19 @@
           </table>
         </div>
         <figure style="margin:0"><img src="screenshots/blocks.png" alt="Active blocks with rule and expiry" style="width:100%;border:1px solid var(--line);border-radius:10px"></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="server">
+    <div class="wrap">
+      <h2>Watch bots hammer your server</h2>
+      <p class="sub">A tiny agent reads your firewall, SSH and reverse-proxy logs and shows every probe, brute-force attempt and vulnerability scan on one screen. Ban an IP with one click: fail2ban blocks it on every port and for every container.</p>
+      <div class="shot" style="margin:0 0 24px"><img src="screenshots/server-attacks.png" alt="Attacks on the server: closed ports, SSH and website scans" loading="lazy"></div>
+      <div class="grid">
+        <div class="card"><h3><span class="dot" style="background:#a78bfa"></span>Closed ports</h3><p>Every connection your firewall drops: who knocks on RDP, Telnet, Redis or databases you never exposed.</p></div>
+        <div class="card"><h3><span class="dot" style="background:var(--red)"></span>SSH</h3><p>Invalid users, failed logins and the usernames bots try, next to your own successful logins.</p></div>
+        <div class="card"><h3><span class="dot" style="background:var(--amber)"></span>Website scans</h3><p>Requests for <code>.env</code>, <code>wp-login.php</code> or <code>.git/config</code>, per domain, separated from real traffic.</p></div>
       </div>
     </div>
   </section>

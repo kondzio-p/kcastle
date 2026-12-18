@@ -5,9 +5,21 @@ import { Logo, LogoMark } from './Logo'
 import type { ProjectRow } from '@/lib/projects'
 import { NavLink } from './NavLink'
 import { ProjectSwitcher } from './ProjectSwitcher'
+import { listServers, type ServerRow } from '@/lib/servers'
 
-export async function Shell({ projects, current, email, children }: { projects: ProjectRow[]; current?: ProjectRow; email: string; children: React.ReactNode }) {
+export async function Shell({ projects, current, server, email, children }: { projects: ProjectRow[]; current?: ProjectRow; server?: ServerRow; email: string; children: React.ReactNode }) {
   const base = current ? `/p/${current.slug}` : ''
+  const sbase = server ? `/s/${server.slug}` : ''
+  const servers = await listServers()
+  const serverNav = server && (
+    <>
+      <NavLink href={sbase} exact>Ataki</NavLink>
+      <NavLink href={`${sbase}/strony`}>Strony</NavLink>
+      <NavLink href={`${sbase}/zdarzenia`}>Dziennik</NavLink>
+      <NavLink href={`${sbase}/bany`}>Bany</NavLink>
+      <NavLink href={`${sbase}/ustawienia`}>Agent</NavLink>
+    </>
+  )
   const privacy = await privacyOn()
   const privacyButton = (
     <form action={togglePrivacyAction}>
@@ -37,6 +49,21 @@ export async function Shell({ projects, current, email, children }: { projects: 
             <NavLink href={`${base}/ustawienia`}>Ustawienia</NavLink>
           </nav>
         )}
+        <div className="mt-6 px-5 text-[11px] font-medium uppercase tracking-wider text-zinc-600">Serwery</div>
+        <nav className="mt-2 flex flex-col gap-0.5 px-3 text-sm">
+          {servers.map((s) => (
+            <div key={s.id}>
+              <NavLink href={`/s/${s.slug}`} exact>
+                <span className="inline-flex items-center gap-2">
+                  <span className={`h-1.5 w-1.5 rounded-full ${s.last_seen && Date.now() - new Date(s.last_seen).getTime() < 60_000 ? 'bg-emerald-400' : 'bg-zinc-600'}`} />
+                  {s.name}
+                </span>
+              </NavLink>
+              {server?.slug === s.slug && <div className="ml-4 mt-0.5 flex flex-col gap-0.5 border-l border-zinc-800 pl-2">{serverNav}</div>}
+            </div>
+          ))}
+          <NavLink href="/serwery" exact>{servers.length ? 'Zarządzaj…' : 'Dodaj serwer'}</NavLink>
+        </nav>
         <div className="mt-auto border-t border-zinc-800/80 p-4 text-xs text-zinc-500">
           <div className="mb-3">{privacyButton}</div>
           <Link href="/projekty" className="mb-1 block hover:text-zinc-300">Projekty</Link>
@@ -67,9 +94,12 @@ export async function Shell({ projects, current, email, children }: { projects: 
                 <NavLink href={`${base}/blokady`}>Blokady</NavLink>
                 <NavLink href={`${base}/ustawienia`}>Ustawienia</NavLink>
               </>
+            ) : server ? (
+              serverNav
             ) : (
               <NavLink href="/projekty">Projekty</NavLink>
             )}
+            {!server && <NavLink href="/serwery">Serwery</NavLink>}
             <NavLink href="/konto">Konto</NavLink>
           </nav>
         </div>

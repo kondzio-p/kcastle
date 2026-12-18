@@ -5,7 +5,7 @@
 <p align="center">
   <b>Self-hosted sign-in analytics and bot protection for <a href="https://www.better-auth.com">Better Auth</a>.</b><br>
   One dashboard for every app you run, an invisible proof-of-work challenge instead of CAPTCHAs,
-  and no sign-in data leaving your server.
+  a live view of bots hammering your server, and no data leaving it.
 </p>
 
 <p align="center">
@@ -44,6 +44,15 @@ sign-in attempt should pass, solve a challenge or be blocked. Everything stays i
 - Manual block and unblock, allow-list and per-project rule tuning in the panel
 - **Fail-open**: if KCastle is down or slow (800 ms timeout), your users can still sign in
 
+**Server monitoring**
+- A small agent on each server reports closed-port probes (UFW or its own iptables LOG rule),
+  SSH login attempts, reverse-proxy traffic (Nginx Proxy Manager or nginx `combined` logs) and fail2ban bans
+- Attacks per day or hour, attacker map and countries, most active IPs, probed ports, SSH usernames
+  and the paths scanners look for (`.env`, `wp-login.php`, `.git/config`…)
+- Traffic per website: requests, 4xx/5xx and the share of scanner traffic
+- Ban and unban from the panel through fail2ban; the `kcastle` jail blocks all host ports and traffic
+  to Docker containers (`DOCKER-USER`)
+
 **Privacy**
 - Offline IP geolocation from a local `.mmdb` file (DB-IP City Lite or MaxMind GeoLite2); IPs are
   never sent to a third party
@@ -56,6 +65,9 @@ sign-in attempt should pass, solve a challenge or be blocked. Everything stays i
 | ![Events](docs/screenshots/events.png) | ![Blocks](docs/screenshots/blocks.png) |
 | **Users** | **Project settings** |
 | ![Users](docs/screenshots/users.png) | ![Settings](docs/screenshots/settings.png) |
+
+| **Server: attacks** | **Server: websites** |
+| ![Attacks on the server](docs/screenshots/server-attacks.png) | ![Websites](docs/screenshots/server-sites.png) |
 
 <p align="center"><img src="docs/screenshots/mobile.png" alt="Mobile view" width="300"></p>
 
@@ -143,14 +155,39 @@ import { kcastleClient } from 'kcastle-better-auth/client'
 export const authClient = createAuthClient({ plugins: [kcastleClient()] })
 ```
 
+## Server agent
+
+The agent (`agent/`) is a single Python file with no dependencies, shipped as a Docker image with
+`journalctl`. It runs in the host network namespace and reads, read-only, the systemd journal,
+`/var/log/fail2ban.log` and the reverse proxy logs.
+
+```sh
+docker exec -it kcastle node scripts/server.mjs vps "Production VPS"   # agent key, printed once
+cp agent/.env.example agent/.env                                      # KCASTLE_AGENT_KEY=ks_vps_…
+sh agent/fail2ban/install.sh          # optional: "kcastle" jail for bans from the panel
+docker compose -f agent/compose.yml up -d --build
+```
+
+| Source | Read from |
+|---|---|
+| Closed-port probes | `[UFW BLOCK]` kernel log lines, or an iptables `LOG` rule (`MANAGE_FIREWALL=true`) |
+| SSH | `ssh.service` journal: invalid users, failed and accepted logins, pre-auth disconnects |
+| Websites | access logs, Nginx Proxy Manager or nginx `combined` format |
+| fail2ban | bans and unbans from its log, the live ban list and commands over its control socket |
+
+Events are classified on the KCastle side (for example what counts as a scan), so rule changes do
+not need a new agent. Server events are kept for 30 days (`SERVER_RETENTION_DAYS`).
+
 ## API
 
-All endpoints take the project key as `Authorization: Bearer kc_…`.
+Endpoints take a key as `Authorization: Bearer …`: a project key `kc_…` or a server agent key `ks_…`.
 
 | Endpoint | Body | Result |
 |---|---|---|
 | `POST /api/v1/decide` | `{ action, ip, email?, userAgent?, solution? }` | `{ decision: "allow" \| "challenge" \| "block", … }` |
 | `POST /api/v1/events` | one event or `{ events: [...] }` (max 100) | `{ ok, count }` |
+| `POST /api/v1/server/events` | `{ events: [...] }` (max 1000), agent key `ks_…` | `{ ok, count }` |
+| `POST /api/v1/server/sync` | `{ info, bans, results }`, agent key | `{ commands }` |
 | `GET /api/zdrowie` | | health check |
 
 ## Tests
@@ -168,7 +205,7 @@ TOTP implementation against the RFC 6238 test vectors.
 ## Stack
 
 Next.js 15 (App Router, server actions) · React 19 · Tailwind CSS · PostgreSQL (`pg`, plain SQL
-migrations) · Recharts · d3-geo · altcha-lib · maxmind · TypeScript
+migrations) · Recharts · d3-geo · altcha-lib · maxmind · TypeScript · Python (agent)
 
 ## License
 
