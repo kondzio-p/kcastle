@@ -335,6 +335,7 @@ def run_command(cmd, jails):
 
 def sync_loop():
     results = []
+    executed = {}  # command id -> result: a command is never run twice, even if its result got lost
     while not stop.is_set():
         jails, bans = [], []
         if f2b_available():
@@ -351,7 +352,17 @@ def sync_loop():
                 "bans": bans[:20000],
                 "results": results,
             })
-            results = [run_command(c, jails) for c in answer.get("commands", [])]
+            results = []
+            for c in answer.get("commands", []):
+                if c.get("id") not in executed:
+                    executed[c.get("id")] = run_command(c, jails)
+                results.append(executed[c.get("id")])
+            if len(executed) > 1000:
+                executed.clear()
+        except urllib.error.HTTPError as error:
+            log("sync: HTTP", error.code, error.read()[:300])
+            if 400 <= error.code < 500 and error.code != 429:
+                results = []  # KCastle rejected them: do not resend forever
         except (urllib.error.URLError, OSError, ValueError) as error:
             log("sync:", error)
         stop.wait(1 if results else 5)

@@ -122,7 +122,7 @@ export const syncSchema = z.object({
     })
     .optional(),
   bans: z.array(z.object({ jail: z.string().max(60), ip: ipField })).max(20000),
-  results: z.array(z.object({ id: z.number().int(), ok: z.boolean(), result: z.string().max(500).nullish() })).max(100).optional(),
+  results: z.array(z.object({ id: z.coerce.number().int(), ok: z.boolean(), result: z.string().max(500).nullish() })).max(100).optional(),
 })
 
 /** Agent odsyła stan banów i wyniki poleceń, dostaje nowe polecenia. */
@@ -148,7 +148,7 @@ export async function sync(server: ServerRow, body: z.infer<typeof syncSchema>) 
     await q('insert into server_ban (server_id, jail, ip, country, city) values ($1, $2, $3, $4, $5) on conflict do nothing', [server.id, b.jail, b.ip, geo.country, geo.city])
   }
   return q<{ id: number; action: string; jail: string; ip: string }>(
-    `select id, action, jail, ip from server_command where server_id = $1 and done_at is null and created_at > now() - interval '1 hour' order by id limit 50`,
+    `select id::int as id, action, jail, ip from server_command where server_id = $1 and done_at is null and created_at > now() - interval '1 hour' order by id limit 50`,
     [server.id],
   )
 }
