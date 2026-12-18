@@ -52,6 +52,9 @@ sign-in attempt should pass, solve a challenge or be blocked. Everything stays i
 - Traffic per website: requests, 4xx/5xx and the share of scanner traffic
 - Ban and unban from the panel through fail2ban; the `kcastle` jail blocks all host ports and traffic
   to Docker containers (`DOCKER-USER`)
+- Automatic bans for website scanners: an IP that probes several distinct known attack paths
+  (5 in 10 minutes by default) is banned; private networks, Tailscale, IPs with a successful SSH
+  login and your own allowlist are never banned
 
 **Privacy**
 - Offline IP geolocation from a local `.mmdb` file (DB-IP City Lite or MaxMind GeoLite2); IPs are

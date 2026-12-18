@@ -9,7 +9,7 @@ import { DEFAULT_RULES, rulesFor } from './config'
 import { one, q } from './db'
 import { PRIVACY_COOKIE } from './privacy'
 import { createProject, projectBySlug, rotateKey } from './projects'
-import { createServer, rotateServerKey, serverBySlug } from './servers'
+import { createServer, parseAllowEntry, rotateServerKey, serverBySlug } from './servers'
 import { newTotpSecret, verifyTotp } from './totp'
 
 const str = (form: FormData, key: string, max = 500) => String(form.get(key) ?? '').slice(0, max)
@@ -210,6 +210,28 @@ export async function serverBanAction(_: unknown, form: FormData) {
     admin.email,
   ])
   await audit(admin.email, action === 'ban' ? 'ban na serwerze' : 'unban na serwerze', `${slug} ${jail} ${ip}`)
+  revalidatePath(`/s/${slug}`, 'layout')
+  return { ok: true }
+}
+
+export async function serverAutobanAction(_: unknown, form: FormData) {
+  const admin = await requireAdmin()
+  const slug = str(form, 'slug', 40)
+  const server = await serverBySlug(slug)
+  if (!server) return { error: 'Nie ma takiego serwera.' }
+  const threshold = Number(str(form, 'threshold', 4))
+  const windowMin = Number(str(form, 'windowMin', 5))
+  if (!Number.isInteger(threshold) || threshold < 2 || threshold > 100) return { error: 'Próg: od 2 do 100 ścieżek.' }
+  if (!Number.isInteger(windowMin) || windowMin < 1 || windowMin > 1440) return { error: 'Okno: od 1 do 1440 minut.' }
+  const allow = str(form, 'allow', 4000)
+    .split(/[\s,]+/)
+    .filter(Boolean)
+  const wrong = allow.filter((a) => !parseAllowEntry(a))
+  if (wrong.length) return { error: `Niepoprawne wpisy: ${wrong.slice(0, 3).join(', ')}` }
+  if (allow.length > 200) return { error: 'Najwyżej 200 wyjątków.' }
+  const autoban = { enabled: form.get('enabled') === 'on', threshold, windowMin, allow }
+  await q('update server set autoban = $2 where id = $1', [server.id, JSON.stringify(autoban)])
+  await audit(admin.email, 'autoban serwera', `${slug} ${autoban.enabled ? `wł. ${threshold}/${windowMin} min` : 'wył.'}, wyjątki: ${allow.length}`)
   revalidatePath(`/s/${slug}`, 'layout')
   return { ok: true }
 }

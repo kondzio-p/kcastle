@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { isIP } from 'node:net'
+import { BlockList, isIP } from 'node:net'
 import { z } from 'zod'
 import { one, q } from './db'
 import { lookup } from './geo'
@@ -11,11 +11,86 @@ export interface ServerRow {
   key_prefix: string
   last_seen: Date | null
   info: { hostname?: string; agent?: string; jails?: string[]; sources?: string[] } | null
+  autoban: Autoban
   created_at: Date
 }
 
+export interface Autoban {
+  enabled: boolean
+  /** Ile różnych ścieżek-skanów z jednego IP w oknie czasu daje ban. */
+  threshold: number
+  windowMin: number
+  /** Adresy i sieci (CIDR), których nigdy nie banujemy automatycznie. */
+  allow: string[]
+}
+
+export const AUTOBAN_JAIL = 'kcastle'
+
+/** Sieci prywatne, Tailscale i lokalne: nigdy nie banowane automatycznie. */
+const ALWAYS_ALLOWED = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '100.64.0.0/10', '169.254.0.0/16', '::1/128', 'fc00::/7', 'fe80::/10']
+
+/** Parsuje wpis listy wyjątków: adres IP albo sieć CIDR. Zwraca null dla błędnego wpisu. */
+export function parseAllowEntry(entry: string): { ip: string; prefix: number; type: 'ipv4' | 'ipv6' } | null {
+  const [ip, bits, ...rest] = entry.trim().split('/')
+  const v = isIP(ip)
+  if (!v || rest.length) return null
+  const max = v === 4 ? 32 : 128
+  const prefix = bits === undefined ? max : Number(bits)
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > max || (bits !== undefined && !/^\d+$/.test(bits))) return null
+  return { ip, prefix, type: v === 4 ? 'ipv4' : 'ipv6' }
+}
+
+export function allowList(extra: string[]) {
+  const list = new BlockList()
+  for (const entry of [...ALWAYS_ALLOWED, ...extra]) {
+    const p = parseAllowEntry(entry)
+    if (p) list.addSubnet(p.ip, p.prefix, p.type)
+  }
+  return list
+}
+
+/**
+ * Po zapisaniu zdarzeń: IP, które w oknie czasu trafiło w próg różnych ścieżek-skanów, dostaje ban w jailu kcastle.
+ * Pomija sieci z listy wyjątków, adresy z udanym logowaniem SSH (30 dni) i adresy już zbanowane lub w kolejce.
+ */
+export async function autoBan(server: ServerRow, ips: string[]) {
+  const cfg = server.autoban
+  if (!cfg?.enabled || !ips.length || !(server.info?.jails ?? []).includes(AUTOBAN_JAIL)) return []
+  const candidates = await q<{ ip: string; n: number }>(
+    `select ip, count(distinct coalesce(host, '') || coalesce(path, ''))::int as n
+       from server_event
+      where server_id = $1 and source = 'http' and kind = 'scan' and ip = any($2::text[])
+        and created_at > now() - make_interval(mins => $3)
+      group by ip having count(distinct coalesce(host, '') || coalesce(path, '')) >= $4`,
+    [server.id, [...new Set(ips)], cfg.windowMin, cfg.threshold],
+  )
+  if (!candidates.length) return []
+  const allow = allowList(cfg.allow ?? [])
+  const fresh = candidates.filter((c) => !allow.check(c.ip, isIP(c.ip) === 6 ? 'ipv6' : 'ipv4'))
+  if (!fresh.length) return []
+  const skip = await q<{ ip: string }>(
+    `select ip from server_ban where server_id = $1 and jail = $3 and ip = any($2::text[])
+     union select ip from server_command where server_id = $1 and action = 'ban' and done_at is null and ip = any($2::text[])
+     union select ip from server_event where server_id = $1 and source = 'ssh' and kind = 'accepted' and ip = any($2::text[]) and created_at > now() - interval '30 days'`,
+    [server.id, fresh.map((c) => c.ip), AUTOBAN_JAIL],
+  )
+  const skipped = new Set(skip.map((r) => r.ip))
+  const banned = fresh.filter((c) => !skipped.has(c.ip))
+  for (const c of banned) {
+    await q('insert into server_command (server_id, action, jail, ip, reason, created_by) values ($1, $2, $3, $4, $5, $6)', [
+      server.id,
+      'ban',
+      AUTOBAN_JAIL,
+      c.ip,
+      `${c.n} skanów w ${cfg.windowMin} min`,
+      'auto',
+    ])
+  }
+  return banned.map((c) => c.ip)
+}
+
 const hashKey = (key: string) => createHash('sha256').update(key).digest('hex')
-const COLS = 'id, slug, name, key_prefix, last_seen, info, created_at'
+const COLS = 'id, slug, name, key_prefix, last_seen, info, autoban, created_at'
 
 export function newServerKey(slug: string) {
   const key = `ks_${slug}_${randomBytes(24).toString('base64url')}`
@@ -109,7 +184,7 @@ export async function recordServerEvents(serverId: number, events: ServerEventIn
       chunk.flat(),
     )
   }
-  return rows.length
+  return { count: rows.length, scanIps: rows.filter((r) => r[1] === 'http' && r[2] === 'scan').map((r) => r[3] as string) }
 }
 
 export const syncSchema = z.object({
